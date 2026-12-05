@@ -1,0 +1,17 @@
+name: vidngine_media_kit
+description: MediaKit player backend implementation for vidngine.
+version: 1.0.0
+publish_to: "none"
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  vidngine:
+    path: ../vidngine
+  media_kit: ^1.2.0
+  media_kit_video: ^1.2.5
+  media_kit_libs_video: ^1.0.5

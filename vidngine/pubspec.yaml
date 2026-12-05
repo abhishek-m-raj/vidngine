@@ -1,0 +1,27 @@
+name: vidngine
+description: Core architecture and state management engine for video players.
+version: 1.0.0
+publish_to: "none"
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_device_kit: ^1.0.0
+  vibration: ^3.2.0
+  connectivity_plus: ^7.2.0
+  logger: ^2.2.0
+  screen_brightness: ^2.0.0+2
+  vidngine_subtitles:
+    path: ../vidngine_subtitles
+  volume_controller: ^3.0.0
+  http: ^1.2.2
+  locale_names: ^1.1.1
+  auto_orientation: ^2.0.1
+  window_manager: ^0.5.2
+  fullscreen_window: ^1.0.1
+  wakelock_plus: ^1.1.4
+  google_fonts: ^8.1.0

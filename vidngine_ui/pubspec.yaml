@@ -1,0 +1,23 @@
+name: vidngine_ui
+description: UI components, controls, overlays, and player widgets for vidngine.
+version: 1.0.0
+publish_to: "none"
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  vidngine:
+    path: ../vidngine
+  flutter_device_kit: ^1.0.0
+  flutter_animate: ^4.5.0
+  popover: ^0.4.0
+  animated_visibility: ^0.0.4
+  google_fonts: ^8.1.0
+  locale_names: any
+  http: any
+  wakelock_plus: any
+  vibration: any
