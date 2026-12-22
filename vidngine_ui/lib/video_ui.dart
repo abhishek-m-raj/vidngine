@@ -9,6 +9,15 @@ class VideoUI extends StatefulWidget {
   final List<Widget> extraOverlays;
   final bool showFullScreenBtn;
 
+  /// Optional slot overrides for customizing parts of the default UI without
+  /// rebuilding the entire overlay stack or state wiring.
+  final WidgetBuilder? topControlsBuilder;
+  final WidgetBuilder? middleControlsBuilder;
+  final WidgetBuilder? bottomControlsBuilder;
+  final WidgetBuilder? loadingBuilder;
+  final Widget Function(BuildContext context, String? text)? subtitleBuilder;
+  final WidgetBuilder? settingsBuilder;
+
   const VideoUI({
     super.key = const ValueKey("video"),
     required this.uiController,
@@ -16,6 +25,12 @@ class VideoUI extends StatefulWidget {
     this.extraBtns = const [],
     this.extraOverlays = const [],
     this.showFullScreenBtn = true,
+    this.topControlsBuilder,
+    this.middleControlsBuilder,
+    this.bottomControlsBuilder,
+    this.loadingBuilder,
+    this.subtitleBuilder,
+    this.settingsBuilder,
   });
 
   Controller get controller => uiController.controller;
@@ -32,8 +47,9 @@ class VideoUIState extends State<VideoUI> {
     super.initState();
     subs = [
       widget.controller.player.stream.error.listen((e) => log.e(e)),
-      widget.uiController.isControlsVisbleController.stream
-          .listen((e) => setState(() {})),
+      widget.uiController.isControlsVisbleController.stream.listen((_) {
+        if (mounted) setState(() {});
+      }),
     ];
     widget.uiController.setControlsVisibility(true);
   }
@@ -74,14 +90,25 @@ class VideoUIState extends State<VideoUI> {
               ShadeOverlay(uiController: widget.uiController),
               StreamBuilder<String?>(
                 stream: widget.controller.packageSubtitleStream,
-                builder: (context, snapshot) {
-                  final text =
-                      (snapshot.data != null && snapshot.data!.isNotEmpty)
-                          ? snapshot.data
-                          : widget.controller.player.state.subtitleText;
-                  return VideoSubtitleView(
-                      text: text,
-                      settings: widget.controller.settings.subtitle);
+                builder: (context, pkgSnapshot) {
+                  return StreamBuilder<String?>(
+                    stream: widget.controller.player.stream.subtitleText,
+                    builder: (context, nativeSnapshot) {
+                      final bool isExternal =
+                          widget.controller.currentSubtitleTrack.isExternal;
+                      final String? text = isExternal
+                          ? pkgSnapshot.data
+                          : (nativeSnapshot.data ??
+                              widget.controller.player.state.subtitleText);
+                      if (widget.subtitleBuilder != null) {
+                        return widget.subtitleBuilder!(context, text);
+                      }
+                      return VideoSubtitleView(
+                        text: text,
+                        settings: widget.controller.settings.subtitle,
+                      );
+                    },
+                  );
                 },
               ),
               ForwardAndRewindOverlay(uiController: widget.uiController),
@@ -92,18 +119,21 @@ class VideoUIState extends State<VideoUI> {
                   children: [
                     FocusTraversalOrder(
                       order: const NumericFocusOrder(1),
-                      child: TopControlsOverlay(
-                          uiController: widget.uiController,
-                          style: widget.style),
+                      child: widget.topControlsBuilder?.call(context) ??
+                          TopControlsOverlay(
+                            uiController: widget.uiController,
+                            style: widget.style,
+                          ),
                     ),
                     FocusTraversalOrder(
                       order: const NumericFocusOrder(3),
-                      child: BottomControlsOverlay(
-                        uiController: widget.uiController,
-                        style: widget.style,
-                        extraBtns: widget.extraBtns,
-                        showFullScreenBtn: widget.showFullScreenBtn,
-                      ),
+                      child: widget.bottomControlsBuilder?.call(context) ??
+                          BottomControlsOverlay(
+                            uiController: widget.uiController,
+                            style: widget.style,
+                            extraBtns: widget.extraBtns,
+                            showFullScreenBtn: widget.showFullScreenBtn,
+                          ),
                     ),
                   ],
                 ),
@@ -115,13 +145,22 @@ class VideoUIState extends State<VideoUI> {
               MiniProgressOverlay(uiController: widget.uiController),
               FocusTraversalOrder(
                 order: const NumericFocusOrder(2),
-                child: MiddleControlsOverlay(
-                    uiController: widget.uiController, style: widget.style),
+                child: widget.middleControlsBuilder?.call(context) ??
+                    MiddleControlsOverlay(
+                      uiController: widget.uiController,
+                      style: widget.style,
+                    ),
               ),
-              LoadingOverlay(
-                  uiController: widget.uiController, style: widget.style),
-              SettingsOverlay(
-                  uiController: widget.uiController, style: widget.style),
+              widget.loadingBuilder?.call(context) ??
+                  LoadingOverlay(
+                    uiController: widget.uiController,
+                    style: widget.style,
+                  ),
+              widget.settingsBuilder?.call(context) ??
+                  SettingsOverlay(
+                    uiController: widget.uiController,
+                    style: widget.style,
+                  ),
               ...widget.extraOverlays,
             ],
           ),

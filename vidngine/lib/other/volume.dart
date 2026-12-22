@@ -24,18 +24,19 @@ class VidVolume {
   }
 
   void dispose() {
+    _volumeTimer?.cancel();
     if (_isSupported) {
       VolumeController.instance.removeListener();
-      _volumeSub.cancel();
+      _volumeSub?.cancel();
     }
     _volumeController.close();
   }
 
-  late final StreamSubscription _volumeSub;
+  StreamSubscription? _volumeSub;
   late final StreamController<double> _volumeController;
   Timer? _volumeTimer;
   double _volume = 100;
-  double _volumeBeforeMute = 0;
+  double _volumeBeforeMute = 100;
   bool get _isSupported => !Device.isWeb && !Device.isLinux;
 
   double get value {
@@ -77,9 +78,13 @@ class VidVolume {
       await VolumeController.instance.setMute(shouldEnable);
     } else {
       if (shouldEnable) {
-        _volumeBeforeMute = player.state.volume;
+        if (player.state.volume > 0) {
+          _volumeBeforeMute = player.state.volume;
+        }
+        await set(0);
+      } else {
+        await set(_volumeBeforeMute > 0 ? _volumeBeforeMute : 100);
       }
-      await set(shouldEnable ? 0 : _volumeBeforeMute);
     }
   }
 }

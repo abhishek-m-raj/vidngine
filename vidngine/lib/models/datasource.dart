@@ -54,3 +54,19 @@ class FileDatasource extends Datasource {
   });
 }
 
+/// Extend this class to resolve custom links or providers (for example,
+/// scraped stream URLs, signed tokens, or API-backed sources) into a normal
+/// playable [Datasource] such as [SingleDatasource], [MultiDatasource], or
+/// [FileDatasource].
+abstract class CustomDatasource extends Datasource {
+  CustomDatasource({
+    super.title,
+    super.subtitle,
+    super.server,
+    super.tracks,
+    super.headers,
+  });
+
+  Future<Datasource> resolve();
+}
+

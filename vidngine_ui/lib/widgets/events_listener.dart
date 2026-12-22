@@ -6,21 +6,14 @@ import 'package:vidngine_ui/vidngine_ui.dart';
 class KeyEventsManager {
   final bool noFullscreen;
   final VidUiController uiController;
+  VidShortcuts shortcuts;
+  bool _tvSelectHeld = false;
 
-  KeyEventsManager({required this.uiController, required this.noFullscreen});
-
-  static const pauseKey = LogicalKeyboardKey.space;
-  static const fastForwardKey = LogicalKeyboardKey.keyP;
-  static const muteKey = LogicalKeyboardKey.keyM;
-  static const timestampSkipKey = LogicalKeyboardKey.keyS;
-  static const tvSelectBtn = LogicalKeyboardKey.select;
-  static const arrowUp = LogicalKeyboardKey.arrowUp;
-  static const fullscreenKey = LogicalKeyboardKey.keyF;
-  static const fullscreenexitKey = LogicalKeyboardKey.escape;
-  static const doubleSeekRewindKey = LogicalKeyboardKey.arrowLeft;
-  static const doubleSeekForwardKey = LogicalKeyboardKey.arrowRight;
-  static const volumeUpKey = LogicalKeyboardKey.arrowUp;
-  static const volumeDownKey = LogicalKeyboardKey.arrowDown;
+  KeyEventsManager({
+    required this.uiController,
+    required this.noFullscreen,
+    this.shortcuts = const VidShortcuts(),
+  });
 
   void init() {
     ServicesBinding.instance.keyboard.addHandler(onKeyEvent);
@@ -28,119 +21,198 @@ class KeyEventsManager {
 
   void dispose() {
     ServicesBinding.instance.keyboard.removeHandler(onKeyEvent);
+    if (uiController.isFastForwarding) {
+      uiController.fastForward(false);
+    }
+  }
+
+  bool _isTextInputFocused() {
+    final focus = FocusManager.instance.primaryFocus;
+    final context = focus?.context;
+    if (context == null) return false;
+    if (context.widget is EditableText) return true;
+    return context.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  bool _hasModifierPressed() {
+    final kb = HardwareKeyboard.instance;
+    return kb.isControlPressed || kb.isMetaPressed || kb.isAltPressed;
   }
 
   bool onKeyEvent(KeyEvent event) {
-    final LogicalKeyboardKey key = event.logicalKey;
-    final bool isKeyUp = (event is KeyUpEvent);
-    final bool isKeyRepeat = (event is KeyDownEvent);
-    final bool isKeyDown = (event is KeyDownEvent);
-    if (Device.isTv) {
-      _tvControls(key, isKeyDown, isKeyRepeat, isKeyUp);
-    } else {
-      _desktopControls(key, isKeyDown, isKeyRepeat, isKeyUp);
+    if (!shortcuts.enabled || _isTextInputFocused() || _hasModifierPressed()) {
+      return false;
     }
-    return false;
-  }
 
-  bool _tvControls(LogicalKeyboardKey key, bool isKeyDown, bool isKeyRepeat, bool isKeyUp) {
-    final controller = uiController.controller;
-    if (controller.isFullscreen || noFullscreen) {
-      if (key == arrowUp) {
-        uiController.setControlsVisibility(true);
+    if (shortcuts.customHandler?.call(event, uiController) == true) {
+      return true;
+    }
+
+    final bool isKeyUp = event is KeyUpEvent;
+    final bool isKeyRepeat = event is KeyRepeatEvent;
+    final bool isKeyDown = event is KeyDownEvent;
+
+    if (uiController.settingsOverlayController.isOpen) {
+      if (isKeyDown && event.logicalKey == LogicalKeyboardKey.escape) {
+        uiController.settingsOverlayController.close();
+        if (Device.isTv) {
+          uiController.playBtnFocusNode.requestFocus();
+        }
         return true;
       }
-      if (!uiController.isControlsVisble) {
-        if (key == tvSelectBtn) {
-          if (isKeyDown) {
-            uiController.fastForward(true);
-            return true;
-          } else if (isKeyUp) {
-            uiController.fastForward(false);
-            return true;
-          }
-        }
-        if (!isKeyUp) {
-          if (key == doubleSeekRewindKey) {
-            uiController.seek?.call(RippleSide.left);
-            return true;
-          }
-          if (key == doubleSeekForwardKey) {
-            uiController.seek?.call(RippleSide.right);
-            return true;
-          }
-        }
-      } else {
-        uiController.setControlsVisibility(true);
-      }
-    } else {
-      uiController.setControlsVisibility(true);
+      return false;
     }
-    return false;
+
+    if (Device.isTv) {
+      return _tvControls(event.logicalKey, isKeyDown, isKeyRepeat, isKeyUp);
+    }
+    return _desktopControls(event.logicalKey, isKeyDown, isKeyRepeat, isKeyUp);
   }
 
-  Future<bool> _desktopControls(LogicalKeyboardKey key, bool isKeyDown, bool isKeyRepeat, bool isKeyUp) async {
+  bool _tvControls(
+    LogicalKeyboardKey key,
+    bool isKeyDown,
+    bool isKeyRepeat,
+    bool isKeyUp,
+  ) {
     final controller = uiController.controller;
-    if (key == fastForwardKey) {
+    if (!(controller.isFullscreen || noFullscreen)) {
+      return false;
+    }
+
+    // Let SeekBar handle its own arrow/select/escape events while scrubbing frames.
+    if (uiController.framesOverlayController.isOpen) {
+      return false;
+    }
+
+    final action = shortcuts.resolve(key, isTv: true);
+    if (uiController.isControlsVisble) {
+      if (isKeyDown || isKeyRepeat) {
+        uiController.setControlsVisibility(true);
+      }
+      return false;
+    }
+
+    switch (action) {
+      case VidAction.showControls:
+        if (isKeyDown || isKeyRepeat) {
+          uiController.setControlsVisibility(true);
+          return true;
+        }
+        return false;
+      case VidAction.playPause:
+        // Hold select/enter to fast-forward; short press toggles controls.
+        if (isKeyDown) {
+          _tvSelectHeld = false;
+          return true;
+        }
+        if (isKeyRepeat && !_tvSelectHeld) {
+          _tvSelectHeld = true;
+          uiController.fastForward(true);
+          return true;
+        }
+        if (isKeyUp) {
+          if (_tvSelectHeld) {
+            _tvSelectHeld = false;
+            uiController.fastForward(false);
+          } else {
+            uiController.setControlsVisibility(true);
+          }
+          return true;
+        }
+        return false;
+      case VidAction.seekBackward:
+        if (!isKeyUp) {
+          uiController.seek?.call(RippleSide.left);
+          return true;
+        }
+        return false;
+      case VidAction.seekForward:
+        if (!isKeyUp) {
+          uiController.seek?.call(RippleSide.right);
+          return true;
+        }
+        return false;
+      default:
+        return false;
+    }
+  }
+
+  bool _desktopControls(
+    LogicalKeyboardKey key,
+    bool isKeyDown,
+    bool isKeyRepeat,
+    bool isKeyUp,
+  ) {
+    final controller = uiController.controller;
+    final action = shortcuts.resolve(key);
+    if (action == null) return false;
+
+    if (action == VidAction.fastForward) {
       if (isKeyDown) {
         uiController.setControlsVisibility(false);
         uiController.fastForward(true);
         return true;
-      } else if (isKeyUp) {
+      }
+      if (isKeyUp && uiController.isFastForwarding) {
         uiController.fastForward(false);
         return true;
       }
+      return isKeyRepeat;
     }
-    if (!isKeyUp) {
-      if (key == pauseKey) {
+
+    if (isKeyUp) return false;
+
+    switch (action) {
+      case VidAction.playPause:
+        if (isKeyRepeat) return true;
         uiController.setControlsVisibility(controller.player.state.playing);
         controller.player.playOrPause();
         return true;
-      }
-      if (key == timestampSkipKey) {
+      case VidAction.skipChapter:
+        if (isKeyRepeat) return false;
         if (controller.currentChapter?.isSkippable ?? false) {
           uiController.skipChapter();
           return true;
         }
-      }
-      if (key == doubleSeekRewindKey) {
+        return false;
+      case VidAction.seekBackward:
         uiController.seek?.call(RippleSide.left);
         return true;
-      }
-      if (key == doubleSeekForwardKey) {
+      case VidAction.seekForward:
         uiController.seek?.call(RippleSide.right);
         return true;
-      }
-      if (key == volumeUpKey) {
-        final double value = (controller.volume.value) + 0.5;
-        controller.volume.set(value);
+      case VidAction.volumeUp:
+        controller.volume.set(controller.volume.value + shortcuts.volumeStep);
         return true;
-      }
-      if (key == volumeDownKey) {
-        final double value = (controller.volume.value) - 0.5;
-        controller.volume.set(value);
+      case VidAction.volumeDown:
+        controller.volume.set(controller.volume.value - shortcuts.volumeStep);
         return true;
-      }
-      if (key == fullscreenKey) {
+      case VidAction.toggleFullscreen:
+        if (isKeyRepeat || noFullscreen) return false;
         if (!controller.isFullscreen) {
           uiController.enFullscreen();
         } else {
           uiController.exFullscreen();
         }
         return true;
-      }
-      if (key == fullscreenexitKey) {
+      case VidAction.exitFullscreen:
+        if (isKeyRepeat) return false;
         if (controller.isFullscreen) {
           uiController.exFullscreen();
+          return true;
         }
-        return true;
-      }
-      if (key == muteKey) {
+        return false;
+      case VidAction.mute:
+        if (isKeyRepeat) return true;
         controller.volume.setMute();
         return true;
-      }
+      case VidAction.showControls:
+        uiController.setControlsVisibility(true);
+        return true;
+      case VidAction.fastForward:
+        return false;
     }
-    return false;
   }
 }
 
@@ -173,7 +245,12 @@ class _EventsListenerState extends State<EventsListener> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: onTapEvent,
-                  onDoubleTap: () => onDoubleTapEvent(doubleTap!, constraints.maxWidth),
+                  onDoubleTap: () {
+                    final details = doubleTap;
+                    if (details != null) {
+                      onDoubleTapEvent(details, constraints.maxWidth);
+                    }
+                  },
                   onDoubleTapDown: (details) => doubleTap = details,
                   onLongPress: onLongPressEvent,
                   onLongPressUp: onLongPressUpEvent,
@@ -181,7 +258,7 @@ class _EventsListenerState extends State<EventsListener> {
                   onHorizontalDragStart: onHorizontalDragStartEvent,
                   onHorizontalDragUpdate: (e) => onHorizontalDragUpdateEvent(e, constraints.maxWidth),
                   onHorizontalDragEnd: onHorizontalDragEndEvent,
-                  child: Focus(autofocus: true, child: widget.child),
+                  child: widget.child,
                 ),
               );
             },
@@ -277,7 +354,8 @@ class _EventsListenerState extends State<EventsListener> {
     final Duration dur = controller.player.state.duration;
     final double change = (details.delta.dx / screenWidth);
     final int offset = (change * dur.inSeconds).toInt();
-    ui.seekDragedDur = (ui.seekDragedDur! + Duration(seconds: offset)).clamp(Duration.zero, dur);
+    final Duration current = ui.seekDragedDur ?? controller.player.state.position;
+    ui.seekDragedDur = (current + Duration(seconds: offset)).clamp(Duration.zero, dur);
     controller.player.seek(ui.seekDragedDur!);
   }
 

@@ -64,7 +64,10 @@ class MediaKitPlayerState implements PlayerState {
 Tracks _mapTracks(mk.Tracks t) {
   return Tracks(
     video: t.video
-        .map((v) => VideoTrack(v.id, v.title, v.language, h: v.h))
+        .map((v) => VideoTrack(v.id, v.title, v.language, h: v.h, w: v.w, bitrate: v.bitrate))
+        .toList(),
+    audio: t.audio
+        .map((a) => AudioTrack(a.id, a.title, a.language))
         .toList(),
     subtitle: t.subtitle
         .map((s) => SubtitleTrack(s.id, s.title, s.language))
@@ -74,8 +77,9 @@ Tracks _mapTracks(mk.Tracks t) {
 
 Track _mapTrack(mk.Track t) {
   return Track(
-    video:
-        VideoTrack(t.video.id, t.video.title, t.video.language, h: t.video.h),
+    video: VideoTrack(t.video.id, t.video.title, t.video.language,
+        h: t.video.h, w: t.video.w, bitrate: t.video.bitrate),
+    audio: AudioTrack(t.audio.id, t.audio.title, t.audio.language),
     subtitle:
         SubtitleTrack(t.subtitle.id, t.subtitle.title, t.subtitle.language),
   );
@@ -86,8 +90,14 @@ class MediaKitPlayer implements Player {
   late final MediaKitPlayerStream _stream;
   late final MediaKitPlayerState _state;
 
+  mkv.VideoController? _videoController;
+  bool? _videoControllerHwAccel;
+
   Tracks _externalTracks = const Tracks();
   Track _currentTrack = const Track();
+  bool _hasExplicitVideo = false;
+  bool _hasExplicitAudio = false;
+  bool _hasExplicitSubtitle = false;
   final _tracksStreamController = StreamController<Tracks>.broadcast();
 
   StreamSubscription? _mkTracksSub;
@@ -104,23 +114,8 @@ class MediaKitPlayer implements Player {
     _stream = MediaKitPlayerStream(this);
     _state = MediaKitPlayerState(this);
 
-    _mkTracksSub = _player.stream.tracks.listen((_) {
-      _notifyTracks();
-    });
-
-    _mkTrackSub = _player.stream.track.listen((t) {
-      if (_currentTrack.subtitle == const SubtitleTrack('auto', 'auto', null)) {
-        final mapped = _mapTrack(t);
-        _currentTrack =
-            Track(video: _currentTrack.video, subtitle: mapped.subtitle);
-      }
-      if (_currentTrack.video == const VideoTrack('auto', 'auto', null)) {
-        final mapped = _mapTrack(t);
-        _currentTrack =
-            Track(video: mapped.video, subtitle: _currentTrack.subtitle);
-      }
-      _notifyTracks();
-    });
+    _mkTracksSub = _player.stream.tracks.listen((_) => _notifyTracks());
+    _mkTrackSub = _player.stream.track.listen((_) => _notifyTracks());
   }
 
   static void initialize() {
@@ -131,32 +126,37 @@ class MediaKitPlayer implements Player {
     final native = _mapTracks(_player.state.tracks);
     final combinedVideo = List<VideoTrack>.from(native.video);
     for (final v in _externalTracks.video) {
-      if (!combinedVideo.any((x) => x.id == v.id)) {
+      if (!combinedVideo.contains(v)) {
         combinedVideo.add(v);
+      }
+    }
+    final combinedAudio = List<AudioTrack>.from(native.audio);
+    for (final a in _externalTracks.audio) {
+      if (!combinedAudio.contains(a)) {
+        combinedAudio.add(a);
       }
     }
     final combinedSubtitle = List<SubtitleTrack>.from(native.subtitle);
     for (final s in _externalTracks.subtitle) {
-      if (!combinedSubtitle.any((x) => x.id == s.id)) {
+      if (!combinedSubtitle.contains(s)) {
         combinedSubtitle.add(s);
       }
     }
-    return Tracks(video: combinedVideo, subtitle: combinedSubtitle);
+    return Tracks(
+      video: combinedVideo,
+      audio: combinedAudio,
+      subtitle: combinedSubtitle,
+    );
   }
 
   Track _getEffectiveTrack() {
     final nativeTrack = _mapTrack(_player.state.track);
-    final currentSub = _currentTrack.subtitle;
-    final currentVid = _currentTrack.video;
-
-    final sub = (currentSub != const SubtitleTrack('auto', 'auto', null))
-        ? currentSub
-        : nativeTrack.subtitle;
-    final vid = (currentVid != const VideoTrack('auto', 'auto', null))
-        ? currentVid
-        : nativeTrack.video;
-
-    return Track(video: vid, subtitle: sub);
+    return Track(
+      video: _hasExplicitVideo ? _currentTrack.video : nativeTrack.video,
+      audio: _hasExplicitAudio ? _currentTrack.audio : nativeTrack.audio,
+      subtitle:
+          _hasExplicitSubtitle ? _currentTrack.subtitle : nativeTrack.subtitle,
+    );
   }
 
   void _notifyTracks() {
@@ -185,12 +185,17 @@ class MediaKitPlayer implements Player {
 
   @override
   Future<void> setSubtitleTrack(SubtitleTrack track) async {
-    _currentTrack = Track(video: _currentTrack.video, subtitle: track);
+    _hasExplicitSubtitle = track.id != 'auto';
+    _currentTrack = Track(
+      video: _currentTrack.video,
+      audio: _currentTrack.audio,
+      subtitle: track,
+    );
     _notifyTracks();
 
     if (track.id == 'auto') {
       await _player.setSubtitleTrack(mk.SubtitleTrack.auto());
-    } else if (track.id == 'no') {
+    } else if (track.id == 'no' || track.isExternal) {
       await _player.setSubtitleTrack(mk.SubtitleTrack.no());
     } else {
       final isNative =
@@ -205,8 +210,36 @@ class MediaKitPlayer implements Player {
   }
 
   @override
+  Future<void> setAudioTrack(AudioTrack track) async {
+    _hasExplicitAudio = track.id != 'auto';
+    _currentTrack = Track(
+      video: _currentTrack.video,
+      audio: track,
+      subtitle: _currentTrack.subtitle,
+    );
+    _notifyTracks();
+
+    if (track.id == 'auto') {
+      await _player.setAudioTrack(mk.AudioTrack.auto());
+    } else if (track.id == 'no') {
+      await _player.setAudioTrack(mk.AudioTrack.no());
+    } else if (track.isExternal && track.uri != null) {
+      await _player.setAudioTrack(
+          mk.AudioTrack.uri(track.uri!, title: track.title, language: track.language));
+    } else {
+      await _player.setAudioTrack(
+          mk.AudioTrack(track.id, track.title, track.language));
+    }
+  }
+
+  @override
   Future<void> setVideoTrack(VideoTrack track) async {
-    _currentTrack = Track(video: track, subtitle: _currentTrack.subtitle);
+    _hasExplicitVideo = track.id != 'auto';
+    _currentTrack = Track(
+      video: track,
+      audio: _currentTrack.audio,
+      subtitle: _currentTrack.subtitle,
+    );
     _notifyTracks();
 
     if (track.id == 'auto') {
@@ -214,8 +247,14 @@ class MediaKitPlayer implements Player {
     } else if (track.id == 'no') {
       await _player.setVideoTrack(mk.VideoTrack.no());
     } else {
-      await _player.setVideoTrack(
-          mk.VideoTrack(track.id, track.title, track.language, h: track.h));
+      await _player.setVideoTrack(mk.VideoTrack(
+        track.id,
+        track.title,
+        track.language,
+        h: track.h,
+        w: track.w,
+        bitrate: track.bitrate,
+      ));
     }
   }
 
@@ -223,6 +262,9 @@ class MediaKitPlayer implements Player {
   Future<void> open(String resource,
       {Map<String, String>? headers, bool play = true}) async {
     _currentTrack = const Track();
+    _hasExplicitVideo = false;
+    _hasExplicitAudio = false;
+    _hasExplicitSubtitle = false;
     _externalTracks = const Tracks();
     _notifyTracks();
     await _player.open(mk.Media(resource, httpHeaders: headers), play: play);
@@ -257,6 +299,21 @@ class MediaKitPlayer implements Player {
     await _player.dispose();
   }
 
+  mkv.VideoController _getOrCreateVideoController(PlaybackSettings playback) {
+    if (_videoController == null ||
+        _videoControllerHwAccel != playback.hardwareAcceleration) {
+      _videoControllerHwAccel = playback.hardwareAcceleration;
+      _videoController = mkv.VideoController(
+        _player,
+        configuration: mkv.VideoControllerConfiguration(
+          androidAttachSurfaceAfterVideoParameters: false,
+          enableHardwareAcceleration: playback.hardwareAcceleration,
+        ),
+      );
+    }
+    return _videoController!;
+  }
+
   @override
   Widget buildVideoView(
     BuildContext context, {
@@ -264,13 +321,7 @@ class MediaKitPlayer implements Player {
     required PlaybackSettings playback,
     required BoxFit fit,
   }) {
-    final videoController = mkv.VideoController(
-      _player,
-      configuration: mkv.VideoControllerConfiguration(
-        androidAttachSurfaceAfterVideoParameters: false,
-        enableHardwareAcceleration: playback.hardwareAcceleration,
-      ),
-    );
+    final videoController = _getOrCreateVideoController(playback);
 
     return mkv.Video(
       key: _videoKey,

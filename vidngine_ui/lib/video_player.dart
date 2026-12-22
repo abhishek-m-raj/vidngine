@@ -7,18 +7,26 @@ class VideoPlayer extends StatefulWidget {
   final Controller controller;
   final VidUiController? uiController;
   final VidStyle style;
+  final VidShortcuts shortcuts;
   final List<VidBtn> extraBtns;
   final List<Widget> extraOverlays;
   final bool fullScreenBtn;
+
+  /// Optional custom UI builder. Receives the managed [VidUiController] so
+  /// custom player UIs reuse state, shortcuts, wakelock, fit, and fullscreen
+  /// lifecycle without re-implementing them.
+  final Widget Function(BuildContext context, VidUiController uiController)? uiBuilder;
 
   const VideoPlayer({
     super.key,
     required this.controller,
     this.uiController,
     this.style = const VidStyle(),
+    this.shortcuts = const VidShortcuts(),
     this.extraBtns = const [],
     this.extraOverlays = const [],
     this.fullScreenBtn = true,
+    this.uiBuilder,
   });
 
   @override
@@ -33,13 +41,18 @@ class _VideoPlayerState extends State<VideoPlayer> {
 
   @override
   void initState() {
+    super.initState();
     _uiController =
         widget.uiController ?? VidUiController(controller: widget.controller);
     _keyEventsManager = KeyEventsManager(
-        uiController: _uiController, noFullscreen: !widget.fullScreenBtn);
+      uiController: _uiController,
+      noFullscreen: !widget.fullScreenBtn,
+      shortcuts: widget.shortcuts,
+    );
     _keyEventsManager.init();
-    _fitSubscription =
-        _uiController.fitController.stream.listen((_) => setState(() {}));
+    _fitSubscription = _uiController.fitController.stream.listen((_) {
+      if (mounted) setState(() {});
+    });
     if (!widget.controller.player.hasWakelock) {
       _playingSubscription =
           widget.controller.player.stream.playing.listen((isPlaying) {
@@ -53,7 +66,23 @@ class _VideoPlayerState extends State<VideoPlayer> {
         WakelockPlus.enable();
       }
     }
-    super.initState();
+  }
+
+  @override
+  void didUpdateWidget(VideoPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.shortcuts != oldWidget.shortcuts) {
+      _keyEventsManager.shortcuts = widget.shortcuts;
+    }
+    if (widget.fullScreenBtn != oldWidget.fullScreenBtn) {
+      _keyEventsManager.dispose();
+      _keyEventsManager = KeyEventsManager(
+        uiController: _uiController,
+        noFullscreen: !widget.fullScreenBtn,
+        shortcuts: widget.shortcuts,
+      );
+      _keyEventsManager.init();
+    }
   }
 
   @override
@@ -80,6 +109,9 @@ class _VideoPlayerState extends State<VideoPlayer> {
       fit: _uiController.fit,
       playback: widget.controller.settings.playback,
       controlsBuilder: (context) {
+        if (widget.uiBuilder != null) {
+          return widget.uiBuilder!(context, _uiController);
+        }
         return VideoUI(
           style: widget.style,
           uiController: _uiController,

@@ -57,6 +57,12 @@ class SettingsHomePage extends StatelessWidget {
           onTap: () => setPage(SettingsOverlayPage.quality),
         ),
         HqListTile(
+          title: "Audio",
+          leading: const Icon(Icons.audiotrack, color: Colors.white, size: 20),
+          style: style,
+          onTap: () => setPage(SettingsOverlayPage.audio),
+        ),
+        HqListTile(
           title: "Subtitle",
           leading: const Icon(Icons.subtitles, color: Colors.white, size: 20),
           style: style,

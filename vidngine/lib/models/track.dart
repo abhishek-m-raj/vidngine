@@ -1,4 +1,4 @@
-enum VidTrackType { caption, thumbnail }
+enum VidTrackType { caption, thumbnail, audio }
 
 class VidTrack {
   final VidTrackType type;

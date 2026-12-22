@@ -8,11 +8,15 @@ class SubtitleCue {
 
 List<SubtitleCue> parseSubtitles(String content) {
   final List<SubtitleCue> cues = [];
-  final lines = content.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
+  final lines = content
+      .replaceFirst('\uFEFF', '')
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n')
+      .split('\n');
 
   Duration? parseTime(String s) {
-    s = s.trim().replaceAll(',', '.');
-    final parts = s.split(':');
+    final token = s.trim().split(RegExp(r'\s+')).first.replaceAll(',', '.');
+    final parts = token.split(':');
     if (parts.isEmpty) return null;
 
     try {

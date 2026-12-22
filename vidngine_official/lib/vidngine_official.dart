@@ -235,26 +235,57 @@ class OfficialPlayer implements Player {
 
   @override
   Future<void> setSubtitleTrack(SubtitleTrack track) async {
-    _currentTrack = Track(video: _currentTrack.video, subtitle: track);
-    _tracksStreamController.add(_tracks);
+    _currentTrack = Track(
+      video: _currentTrack.video,
+      audio: _currentTrack.audio,
+      subtitle: track,
+    );
+    if (!_tracksStreamController.isClosed) {
+      _tracksStreamController.add(_tracks);
+    }
+  }
+
+  @override
+  Future<void> setAudioTrack(AudioTrack track) async {
+    _currentTrack = Track(
+      video: _currentTrack.video,
+      audio: track,
+      subtitle: _currentTrack.subtitle,
+    );
+    if (!_tracksStreamController.isClosed) {
+      _tracksStreamController.add(_tracks);
+    }
   }
 
   @override
   Future<void> setVideoTrack(VideoTrack track) async {
-    _currentTrack = Track(video: track, subtitle: _currentTrack.subtitle);
-    _tracksStreamController.add(_tracks);
+    _currentTrack = Track(
+      video: track,
+      audio: _currentTrack.audio,
+      subtitle: _currentTrack.subtitle,
+    );
+    if (!_tracksStreamController.isClosed) {
+      _tracksStreamController.add(_tracks);
+    }
   }
 
   @override
   void setTracks(Tracks tracks) {
     _tracks = tracks;
-    _tracksStreamController.add(tracks);
+    if (!_tracksStreamController.isClosed) {
+      _tracksStreamController.add(tracks);
+    }
   }
 
   @override
   Future<void> open(String resource, {Map<String, String>? headers, bool play = true}) async {
     debugPrint('[OfficialPlayer] open: $resource, headers: $headers');
     final operationId = ++_openOperationId;
+    _currentTrack = const Track();
+    _tracks = const Tracks();
+    if (!_tracksStreamController.isClosed) {
+      _tracksStreamController.add(_tracks);
+    }
     final oldController = _controller;
     _controller = null;
     _controllerNotifier.value = null;
@@ -343,7 +374,8 @@ class OfficialPlayer implements Player {
 
     if (operationId != _openOperationId) {
       await controller.dispose();
-      return;\n    }
+      return;
+    }
 
     _controller = controller;
     _controllerNotifier.value = controller;
@@ -361,8 +393,11 @@ class OfficialPlayer implements Player {
             controller.dispose();
           }
         })
-        .catchError((e) {\n          debugPrint('[OfficialPlayer] Error initializing VideoPlayerController: $e');
-          _errorStreamController.add(e);
+        .catchError((e) {
+          debugPrint('[OfficialPlayer] Error initializing VideoPlayerController: $e');
+          if (!_errorStreamController.isClosed) {
+            _errorStreamController.add(e);
+          }
         });
   }
 
@@ -399,6 +434,62 @@ class OfficialPlayer implements Player {
     await _subtitleTextStreamController.close();
   }
 
+  Widget _buildPlayerSurface(
+    BuildContext context,
+    Widget Function(BuildContext) controlsBuilder,
+    BoxFit fit,
+  ) {
+    return ValueListenableBuilder<VideoPlayerController?>(
+      valueListenable: _controllerNotifier,
+      builder: (context, controller, child) {
+        if (controller == null) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Container(color: Colors.black),
+              controlsBuilder(context),
+            ],
+          );
+        }
+
+        return ValueListenableBuilder<VideoPlayerValue>(
+          valueListenable: controller,
+          builder: (context, value, child) {
+            if (!value.isInitialized) {
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  Container(color: Colors.black),
+                  controlsBuilder(context),
+                ],
+              );
+            }
+
+            final Widget videoWidget = (fit == BoxFit.cover || fit == BoxFit.fill)
+                ? SizedBox.expand(
+                    child: FittedBox(
+                      fit: fit,
+                      child: SizedBox(
+                        width: value.size.width > 0 ? value.size.width : 16,
+                        height: value.size.height > 0 ? value.size.height : 9,
+                        child: VideoPlayer(controller),
+                      ),
+                    ),
+                  )
+                : Center(
+                    child: AspectRatio(
+                      aspectRatio: value.aspectRatio > 0 ? value.aspectRatio : 16 / 9,
+                      child: VideoPlayer(controller),
+                    ),
+                  );
+
+            return Stack(fit: StackFit.expand, children: [videoWidget, controlsBuilder(context)]);
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget buildVideoView(
     BuildContext context, {
@@ -415,59 +506,7 @@ class OfficialPlayer implements Player {
           });
           return Container(color: Colors.black);
         }
-
-        return ValueListenableBuilder<VideoPlayerController?>(
-          valueListenable: _controllerNotifier,
-          builder: (context, controller, child) {
-            if (controller == null) {
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  Container(color: Colors.black),
-                  controlsBuilder(context),
-                ],
-              );
-            }
-
-            return ValueListenableBuilder<VideoPlayerValue>(
-              valueListenable: controller,
-              builder: (context, value, child) {
-                if (!value.isInitialized) {
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Container(color: Colors.black),
-                      controlsBuilder(context),
-                    ],
-                  );
-                }
-
-                Widget videoWidget;
-                if (fit == BoxFit.cover || fit == BoxFit.fill) {
-                  videoWidget = SizedBox.expand(
-                    child: FittedBox(
-                      fit: fit,
-                      child: SizedBox(
-                        width: value.size.width > 0 ? value.size.width : 16,
-                        height: value.size.height > 0 ? value.size.height : 9,
-                        child: VideoPlayer(controller),
-                      ),
-                    ),
-                  );
-                } else {
-                  videoWidget = Center(
-                    child: AspectRatio(
-                      aspectRatio: value.aspectRatio > 0 ? value.aspectRatio : 16 / 9,
-                      child: VideoPlayer(controller),
-                    ),
-                  );
-                }
-
-                return Stack(fit: StackFit.expand, children: [videoWidget, controlsBuilder(context)]);
-              },
-            );
-          },
-        );
+        return _buildPlayerSurface(context, controlsBuilder, fit);
       },
     );
   }
@@ -483,57 +522,7 @@ class OfficialPlayer implements Player {
           screenManager: _screenManager,
           child: Material(
             color: Colors.black,
-            child: ValueListenableBuilder<VideoPlayerController?>(
-              valueListenable: _controllerNotifier,
-              builder: (context, controller, child) {
-                if (controller == null) {
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Container(color: Colors.black),
-                      controlsBuilder(context),
-                    ],
-                  );
-                }
-                return ValueListenableBuilder<VideoPlayerValue>(
-                  valueListenable: controller,
-                  builder: (context, value, child) {
-                    if (!value.isInitialized) {
-                      return Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Container(color: Colors.black),
-                          controlsBuilder(context),
-                        ],
-                      );
-                    }
-
-                    Widget videoWidget;
-                    if (fit == BoxFit.cover || fit == BoxFit.fill) {
-                      videoWidget = SizedBox.expand(
-                        child: FittedBox(
-                          fit: fit,
-                          child: SizedBox(
-                            width: value.size.width > 0 ? value.size.width : 16,
-                            height: value.size.height > 0 ? value.size.height : 9,
-                            child: VideoPlayer(controller),
-                          ),
-                        ),
-                      );
-                    } else {
-                      videoWidget = Center(
-                        child: AspectRatio(
-                          aspectRatio: value.aspectRatio > 0 ? value.aspectRatio : 16 / 9,
-                          child: VideoPlayer(controller),
-                        ),
-                      );
-                    }
-
-                    return Stack(fit: StackFit.expand, children: [videoWidget, controlsBuilder(context)]);
-                  },
-                );
-              },
-            ),
+            child: _buildPlayerSurface(context, controlsBuilder, fit),
           ),
         );
       },
