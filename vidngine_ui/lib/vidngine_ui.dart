@@ -9,6 +9,7 @@ export 'video_ui.dart';
 export 'style/style.dart';
 export 'style/enums.dart';
 export 'models/gesture_settings.dart';
+export 'models/shortcuts.dart';
 export 'other/overlay_controller.dart';
 export 'other/responsive.dart';
 

@@ -30,11 +30,9 @@ class SeekBarState extends State<SeekBar> {
       name: "",
       isSkippable: false,
     );
-    final List<Chapter> chapters = widget.controller.chapters;
-    if (widget.controller.chapters.isNotEmpty) {
-      if (chapters[0].at != 0.0) {
-        chapters.insert(0, initialChapter);
-      }
+    final List<Chapter> chapters = List<Chapter>.from(widget.controller.chapters);
+    if (chapters.isNotEmpty && chapters[0].at != 0.0) {
+      chapters.insert(0, initialChapter);
     }
     late final List<Segment>? stamps;
     if (chapters.isNotEmpty) {

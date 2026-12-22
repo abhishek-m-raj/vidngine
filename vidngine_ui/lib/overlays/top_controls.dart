@@ -27,20 +27,26 @@ class TopControlsOverlay extends StatelessWidget {
                   ],
                   if (style.playerMode != VidPlayerMode.mobile || controller.isFullscreen)
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (controller.datasource?.title != null)
-                            Text(
-                              controller.datasource!.title!,
-                              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-                            ),
-                          if (controller.datasource?.subtitle != null)
-                            Text(
-                              controller.datasource!.subtitle!,
-                              style: const TextStyle(color: Colors.white70, fontSize: 14),
-                            ),
-                        ],
+                      child: StreamBuilder<Datasource?>(
+                        stream: controller.streams.onVideoLoaded,
+                        builder: (context, snapshot) {
+                          final ds = snapshot.data ?? controller.datasource;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (ds?.title != null)
+                                Text(
+                                  ds!.title!,
+                                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                                ),
+                              if (ds?.subtitle != null)
+                                Text(
+                                  ds!.subtitle!,
+                                  style: const TextStyle(color: Colors.white70, fontSize: 14),
+                                ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                 ],

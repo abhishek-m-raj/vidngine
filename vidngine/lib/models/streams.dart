@@ -16,11 +16,13 @@ class VideoStreams {
 
   void init() {
     subs = [
-      controller.player.stream.completed.listen((e) {
-        final bool isVidLoaded = controller.player.state.duration.inSeconds > 1;
-        final bool isAtLast = controller.player.state.position.inMinutes == controller.player.state.duration.inMinutes;
+      controller.player.stream.completed.listen((completed) {
+        final duration = controller.player.state.duration;
+        final position = controller.player.state.position;
+        final bool isVidLoaded = duration.inSeconds > 1;
+        final bool isAtEnd = position + const Duration(seconds: 2) >= duration;
         final bool isNotBuffering = !controller.player.state.buffering;
-        if (isAtLast && isVidLoaded && isNotBuffering) {
+        if (completed && isVidLoaded && isAtEnd && isNotBuffering) {
           log.i("Video finished");
           _completedController.add(true);
         } else {

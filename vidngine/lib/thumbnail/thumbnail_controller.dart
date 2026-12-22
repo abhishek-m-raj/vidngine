@@ -16,7 +16,7 @@ class ThumbnailController {
     if (datasource?.thumbnailVttUrl != null) {
       try {
         final vttUrl = datasource!.thumbnailVttUrl!;
-        final response = await http.get(Uri.parse(vttUrl));
+        final response = await http.get(Uri.parse(vttUrl), headers: datasource.headers);
         if (response.statusCode == 200) {
           thumbnailVtt = response.bodyBytes;
           final lastSlash = vttUrl.lastIndexOf('/');

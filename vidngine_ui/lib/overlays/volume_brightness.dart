@@ -34,7 +34,9 @@ class _VolumeBrightnessOverlayState extends State<VolumeBrightnessOverlay> {
         });
         volumeTimer?.cancel();
         volumeTimer = Timer(700.ms, () {
-          isVolumeVisible = false;
+          if (mounted) {
+            setState(() => isVolumeVisible = false);
+          }
         });
       }),
       controller.brightness.stream.listen((e) {
@@ -45,7 +47,9 @@ class _VolumeBrightnessOverlayState extends State<VolumeBrightnessOverlay> {
         });
         brightnesTimer?.cancel();
         brightnesTimer = Timer(700.ms, () {
-          isBrightnesVisible = false;
+          if (mounted) {
+            setState(() => isBrightnesVisible = false);
+          }
         });
       }),
     ]);
@@ -54,10 +58,12 @@ class _VolumeBrightnessOverlayState extends State<VolumeBrightnessOverlay> {
 
   @override
   void dispose() {
-    super.dispose();
+    volumeTimer?.cancel();
+    brightnesTimer?.cancel();
     for (final i in _subs) {
       i.cancel();
     }
+    super.dispose();
   }
 
   Widget indicator(IconData icon, bool isVisible, double value) {

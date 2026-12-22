@@ -8,8 +8,10 @@ class VideoTrack {
   final String? title;
   final String? language;
   final int? h;
+  final int? w;
+  final int? bitrate;
 
-  const VideoTrack(this.id, this.title, this.language, {this.h});
+  const VideoTrack(this.id, this.title, this.language, {this.h, this.w, this.bitrate});
 
   factory VideoTrack.auto() => const VideoTrack('auto', 'auto', null);
 
@@ -22,19 +24,49 @@ class VideoTrack {
   int get hashCode => id.hashCode;
 }
 
+class AudioTrack {
+  final String id;
+  final String? title;
+  final String? language;
+  final String? uri;
+
+  const AudioTrack(this.id, this.title, this.language, {this.uri});
+
+  factory AudioTrack.auto() => const AudioTrack('auto', 'auto', null);
+  factory AudioTrack.no() => const AudioTrack('no', 'no', null);
+
+  factory AudioTrack.uri(String uri, {String? title, String? language}) =>
+      AudioTrack(uri, title, language, uri: uri);
+
+  bool get isExternal => uri != null;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioTrack &&
+          runtimeType == other.runtimeType &&
+          (id == other.id || (uri != null && other.uri != null && uri == other.uri));
+
+  @override
+  int get hashCode => (uri ?? id).hashCode;
+}
+
 class Tracks {
   final List<VideoTrack> video;
+  final List<AudioTrack> audio;
   final List<SubtitleTrack> subtitle;
 
-  const Tracks({this.video = const [], this.subtitle = const []});
+  const Tracks({this.video = const [], this.audio = const [], this.subtitle = const []});
 }
 
 class Track {
   final VideoTrack video;
+  final AudioTrack audio;
   final SubtitleTrack subtitle;
 
   const Track({
     this.video = const VideoTrack('auto', 'auto', null),
+    this.audio = const AudioTrack('auto', 'auto', null),
     this.subtitle = const SubtitleTrack('auto', 'auto', null),
   });
 }
@@ -77,6 +109,7 @@ abstract class Player {
   Future<void> setRate(double rate);
   Future<void> setVolume(double volume);
   Future<void> setSubtitleTrack(SubtitleTrack track);
+  Future<void> setAudioTrack(AudioTrack track);
   Future<void> setVideoTrack(VideoTrack track);
   Future<void> open(String resource,
       {Map<String, String>? headers, bool play = true});

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:vidngine_ui/vidngine_ui.dart';
+import 'pages/audio.dart';
 import 'pages/home.dart';
 import 'pages/playback.dart';
 import 'pages/provider.dart';
@@ -38,6 +39,14 @@ class SettingsOverlayState extends State<SettingsOverlay> {
           style: widget.style,
           onBack: () {
             (widget.uiController.settingsOverlayController).setPage(SettingsOverlayPage.home);
+          },
+        );
+      case SettingsOverlayPage.audio:
+        return SettingsAudioPage(
+          uiController: widget.uiController,
+          style: widget.style,
+          onBack: () {
+            widget.uiController.settingsOverlayController.setPage(SettingsOverlayPage.home);
           },
         );
       case SettingsOverlayPage.subtitle:
@@ -143,7 +152,7 @@ class SettingsOverlayState extends State<SettingsOverlay> {
   }
 }
 
-enum SettingsOverlayPage { home, quality, playback, subtitle, provider, subProvider, srcType }
+enum SettingsOverlayPage { home, quality, audio, playback, subtitle, provider, subProvider, srcType }
 
 class SettingsOverlayController extends OverlayController {
   SettingsOverlayPage page = SettingsOverlayPage.home;

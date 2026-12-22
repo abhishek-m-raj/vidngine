@@ -19,7 +19,9 @@ class MiniProgressOverlay extends StatelessWidget {
           builder: (context, snapshot) {
             final Duration pos = uiController.seekDragedDur ?? controller.player.state.position;
             final Duration dur = controller.player.state.duration;
-            final double progress = (pos.inSeconds / dur.inSeconds);
+            final double? progress = dur.inMilliseconds > 0
+                ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
+                : null;
             return AnimatedVisibility(
               visible: uiController.isDragSeeking || uiController.isForwardRewinding,
               enter: scaleIn(initialScale: 0.9, alignment: Alignment.topCenter, curve: Curves.easeInCubic) + fadeIn(),
@@ -50,7 +52,7 @@ class MiniProgressOverlay extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     LinearProgressIndicator(
-                      value: !progress.isNaN ? progress : null,
+                      value: progress,
                       borderRadius: BorderRadius.circular(4),
                       minHeight: 8,
                       color: const Color(0xFF6750A4),

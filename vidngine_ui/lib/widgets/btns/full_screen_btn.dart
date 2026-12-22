@@ -23,10 +23,16 @@ class FullScreenBtnState extends State<FullScreenBtn> {
 
   @override
   Widget build(BuildContext context) {
-    return VidBtn(
-      onTap: () => fullScreen(),
-      icon: Icon(widget.uiController.controller.isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
-      style: widget.style,
+    return StreamBuilder<bool>(
+      stream: widget.uiController.fullscreenController.stream,
+      builder: (context, snapshot) {
+        final bool isFullscreen = snapshot.data ?? widget.uiController.controller.isFullscreen;
+        return VidBtn(
+          onTap: fullScreen,
+          icon: Icon(isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+          style: widget.style,
+        );
+      },
     );
   }
 }

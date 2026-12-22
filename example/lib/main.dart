@@ -100,32 +100,45 @@ class _MainPlayerScreenState extends State<MainPlayerScreen>
   // Sample Demo Presets
   final List<MediaItem> _presetSamples = [
     MediaItem(
-      id: 'sample_bbb',
-      title: 'Big Buck Bunny (Sample MP4 + VTT Subtitle)',
-      source: 'https://media.w3.org/2010/05/bunny/trailer.mp4',
+      id: 'sample_ed',
+      title: 'Elephants Dream (MP4 + EN/AR/JA VTT Subtitles)',
+      source: 'https://d2zihajmogu5jn.cloudfront.net/elephantsdream/ed_hd.mp4',
       isLocal: false,
       addedAt: DateTime.now(),
       subtitles: [
         SubtitleModel(
-          label: 'English (Network VTT)',
+          label: 'English (VTT)',
           source:
-              'https://raw.githubusercontent.com/videojs/video.js/main/docs/examples/elephantsdream/captions.en.vtt',
+              'https://d2zihajmogu5jn.cloudfront.net/elephantsdream/captions.en.vtt',
+          isLocal: false,
+        ),
+        SubtitleModel(
+          label: 'Arabic (VTT)',
+          source:
+              'https://d2zihajmogu5jn.cloudfront.net/elephantsdream/captions.ar.vtt',
+          isLocal: false,
+        ),
+        SubtitleModel(
+          label: 'Japanese (VTT)',
+          source:
+              'https://d2zihajmogu5jn.cloudfront.net/elephantsdream/captions.ja.vtt',
           isLocal: false,
         ),
       ],
     ),
     MediaItem(
-      id: 'sample_sintel',
-      title: 'Sintel Trailer (Sample MP4)',
-      source: 'https://media.w3.org/2010/05/sintel/trailer.mp4',
+      id: 'sample_bipbop_hls',
+      title: 'Apple BipBop (HLS Multi-Quality + Audio + Sub)',
+      source:
+          'https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8',
       isLocal: false,
       addedAt: DateTime.now(),
       subtitles: [],
     ),
     MediaItem(
-      id: 'sample_oceans',
-      title: 'Oceans (Sample MP4)',
-      source: 'https://vjs.zencdn.net/v/oceans.mp4',
+      id: 'sample_mux_hls',
+      title: 'Big Buck Bunny (HLS Multi-Quality 240p-1080p)',
+      source: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
       isLocal: false,
       addedAt: DateTime.now(),
       subtitles: [],
@@ -275,8 +288,11 @@ class _MainPlayerScreenState extends State<MainPlayerScreen>
 
     final newSub = SubtitleModel(label: label, source: subUrl, isLocal: false);
 
-    // Apply subtitle to current player right now
-    await _controller.setSubtitleTrack(SubtitleTrack.uri(subUrl, title: label, language: label));
+    // Add subtitle to the unified subtitle list and activate it immediately
+    await _controller.addSubtitleTrack(
+      SubtitleTrack.uri(subUrl, title: label, language: label),
+      select: true,
+    );
 
     if (_currentMediaItem != null) {
       final updatedSubs = List<SubtitleModel>.from(_currentMediaItem!.subtitles)..add(newSub);
@@ -300,15 +316,16 @@ class _MainPlayerScreenState extends State<MainPlayerScreen>
     });
 
     try {
-      // Build subtitle tracks for Vidngine Datasource
-      List<VidTrack> vidTracks = [];
-      for (final sub in item.subtitles) {
-        vidTracks.add(VidTrack(
-          type: VidTrackType.caption,
-          label: sub.label,
-          url: sub.source,
-        ));
-      }
+      // Pass network subtitles via Datasource.tracks; add local files via SubtitleTrack.data
+      final List<VidTrack> vidTracks = [
+        for (final sub in item.subtitles)
+          if (!sub.isLocal)
+            VidTrack(
+              type: VidTrackType.caption,
+              label: sub.label,
+              url: sub.source,
+            ),
+      ];
 
       Datasource ds;
       if (item.isLocal) {
@@ -328,21 +345,19 @@ class _MainPlayerScreenState extends State<MainPlayerScreen>
 
       await _controller.loadVideo(data: ds);
 
-      // If item has network subtitles, set the first one
-      if (item.subtitles.isNotEmpty) {
-        final firstSub = item.subtitles.first;
-        if (firstSub.isLocal) {
-          try {
-            final content = await File(firstSub.source).readAsString();
-            await _controller.setSubtitleTrack(
-                SubtitleTrack.data(content, title: firstSub.label, language: firstSub.label));
-          } catch (_) {
-            await _controller.setSubtitleTrack(
-                SubtitleTrack.uri(firstSub.source, title: firstSub.label, language: firstSub.label));
-          }
-        } else {
-          await _controller.setSubtitleTrack(
-              SubtitleTrack.uri(firstSub.source, title: firstSub.label, language: firstSub.label));
+      final bool hasNetworkSub = item.subtitles.any((s) => !s.isLocal);
+      bool localSelected = false;
+      for (final sub in item.subtitles) {
+        if (!sub.isLocal) continue;
+        try {
+          final content = await File(sub.source).readAsString();
+          await _controller.addSubtitleTrack(
+            SubtitleTrack.data(content, title: sub.label, language: sub.label, uri: sub.source),
+            select: !hasNetworkSub && !localSelected,
+          );
+          localSelected = true;
+        } catch (e) {
+          _showSnackBar('Failed to read local subtitle: $e', isError: true);
         }
       }
 
@@ -354,9 +369,11 @@ class _MainPlayerScreenState extends State<MainPlayerScreen>
     } catch (e) {
       _showSnackBar('Failed to play media: $e', isError: true);
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -699,9 +716,11 @@ class _MainPlayerScreenState extends State<MainPlayerScreen>
                     children: [
                       Icon(Icons.language, color: Color(0xFF38BDF8), size: 20),
                       SizedBox(width: 8),
-                      Text(
-                        'Add Video & Subtitles through Network',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                      Expanded(
+                        child: Text(
+                          'Add Video & Subtitles through Network',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ],
                   ),

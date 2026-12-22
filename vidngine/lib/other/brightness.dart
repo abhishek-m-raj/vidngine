@@ -17,6 +17,7 @@ class VidScreenBrightness {
         _brightness = 100;
       }
       _brightnessSub = ScreenBrightness.instance.onApplicationScreenBrightnessChanged.listen((brightness) {
+        if (_disposed) return;
         _brightness = brightness * 100;
         _brightnessController.add(_brightness);
       });
@@ -26,16 +27,17 @@ class VidScreenBrightness {
   }
 
   void dispose() {
-    if (_isSupported) {
-      _brightnessSub.cancel();
-    }
+    _disposed = true;
+    _brightnessTimer?.cancel();
+    _brightnessSub?.cancel();
     _brightnessController.close();
   }
 
-  late final StreamSubscription _brightnessSub;
+  StreamSubscription? _brightnessSub;
   late final StreamController<double> _brightnessController;
   Timer? _brightnessTimer;
   double _brightness = 100;
+  bool _disposed = false;
 
   bool get _isSupported => !Device.isWeb && !Device.isLinux;
 

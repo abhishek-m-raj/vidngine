@@ -16,16 +16,18 @@ class SubtitleTrack {
   factory SubtitleTrack.uri(String uri, {String? title, String? language, String? data}) =>
       SubtitleTrack(uri, title, language, uri: uri, data: data);
 
+  /// True when this track is backed by an external URI or raw subtitle text.
+  bool get isExternal => uri != null || data != null;
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! SubtitleTrack) return false;
     if (id == other.id) return true;
     if (uri != null && other.uri != null && uri == other.uri) return true;
-    if (title != null && other.title != null && title == other.title && language == other.language) return true;
     return false;
   }
 
   @override
-  int get hashCode => id.hashCode;
+  int get hashCode => (uri ?? id).hashCode;
 }
